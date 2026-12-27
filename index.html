@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI 協作辦公室</title>
+  <style>
+    :root {
+      --bg-color: #0f1419;
+      --panel-bg: #182026;
+      --panel-border: #2a3640;
+      --text-main: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #3fb950;
+      --floor-top: #26323d;
+      --floor-left: #1c252e;
+      --floor-right: #151c24;
+      --wall-left: #1e2833;
+      --wall-right: #24303d;
+      --desk-top: #8c6239;
+      --desk-side: #6b4928;
+    }
+
+    body.light-mode {
+      --bg-color: #eef2f6;
+      --panel-bg: #ffffff;
+      --panel-border: #d0d7de;
+      --text-main: #1f2328;
+      --text-muted: #656d76;
+      --floor-top: #dfe6ed;
+      --floor-left: #c8d2dc;
+      --floor-right: #b6c2cf;
+      --wall-left: #cfd9e3;
+      --wall-right: #e2e8f0;
+      --desk-top: #c69c6d;
+      --desk-side: #a67c52;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+      transition: background-color 0.3s, color 0.3s;
+    }
+
+    /* 頂部導覽列 */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--panel-border);
+      z-index: 10;
+    }
+    .title-group { display: flex; align-items: center; gap: 8px; }
+    .title-group h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+    .mode-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(63, 185, 80, 0.15);
+      color: #3fb950;
+      border: 1px solid rgba(63, 185, 80, 0.4);
+    }
+    .header-actions { display: flex; gap: 8px; }
+    .btn-icon {
+      background: var(--bg-color);
+      color: var(--text-main);
+      border: 1px solid var(--panel-border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* 2.5D 辦公室舞台區 */
+    .stage-wrapper {
+      position: relative;
+      flex: 0 0 290px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border-bottom: 1px solid var(--panel-border);
+    }
+    .iso-svg {
+      width: 100%;
+      max-width: 440px;
+      height: 260px;
+      user-select: none;
+    }
+    .agent-group { cursor: pointer; transition: transform 0.2s ease; }
+    .agent-group:hover { transform: translateY(-4px); }
+
+    /* 狀態燈號動畫 */
+    @keyframes pulse-work {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.15); }
+    }
+    .status-working { animation: pulse-work 1s infinite; }
+
+    .stage-hint {
+      position: absolute;
+      bottom: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* 角色詳情卡片 */
+    .inspector-bar {
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bg-color);
+      border-bottom: 1px solid var(--panel-border);
+      overflow-x: auto;
+    }
+    .agent-chip {
+      flex: 1;
+      min-width: 100px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .agent-chip.active { border-color: #58a6ff; }
+    .chip-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+    .chip-role { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot.idle { background: #3fb950; }
+    .dot.working { background: #d29922; box-shadow: 0 0 6px #d29922; }
+    .dot.done { background: #58a6ff; }
+
+    /* 對話紀錄區 */
+    .chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #1f6feb;
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.agent {
+      align-self: flex-start;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-bottom-left-radius: 4px;
+    }
+    .msg-sender {
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sender-claude { color: #ff7b72; }
+    .sender-gpt { color: #3fb950; }
+    .sender-gemini { color: #58a6ff; }
+    .sender-system { color: var(--text-muted); }
+
+    /* 底部輸入框 */
+    .input-area {
+      display: flex;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--panel-bg);
+      border-top: 1px solid var(--panel-border);
+    }
+    .input-area input {
+      flex: 1;
+      background: var(--bg-color);
+      color: var(--text-main);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .input-area button {
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 0 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* 設定彈窗 */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 400px;
+      padding: 16px;
+    }
+    .modal h2 { font-size: 15px; margin-bottom: 12px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%;
+      background: var(--bg-color);
+      color: var(--text-main);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-group">
+      <h1>AI 協作辦公室</h1>
+      <span class="mode-badge" id="connBadge">模擬模式</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn-icon" id="themeBtn">☀️ 日間</button>
+      <button class="btn-icon" id="settingsBtn">⚙️ API設定</button>
+    </div>
+  </header>
+
+  <!-- 2.5D 等距辦公室畫面 -->
+  <div class="stage-wrapper">
+    <svg class="iso-svg" viewBox="0 0 400 250">
+      <!-- 地板與牆壁 -->
+      <polygon points="200,35 360,115 200,195 40,115" fill="var(--floor-top)" />
+      <polygon points="40,115 200,195 200,212 40,132" fill="var(--floor-left)" />
+      <polygon points="360,115 200,195 200,212 360,132" fill="var(--floor-right)" />
+      <!-- 左後牆 & 右後牆 -->
+      <polygon points="40,115 200,35 200,5 40,85" fill="var(--wall-left)" />
+      <polygon points="360,115 200,35 200,5 360,85" fill="var(--wall-right)" />
+      <!-- 地板格線裝飾 -->
+      <line x1="120" y1="75" x2="280" y2="155" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+      <line x1="280" y1="75" x2="120" y2="155" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+
+      <!-- 角色 1: Claude (企劃) - 左上工位 -->
+      <g class="agent-group" id="svg-claude" onclick="selectAgent('claude')">
+        <!-- 辦公桌 -->
+        <polygon points="130,88 175,110 150,123 105,101" fill="var(--desk-top)" />
+        <polygon points="105,101 150,123 150,137 105,115" fill="var(--desk-side)" />
+        <!-- 螢幕 -->
+        <polygon points="132,84 148,92 148,103 132,95" fill="#111" stroke="#58a6ff" stroke-width="1"/>
+        <!-- 小人 (橘紅企劃) -->
+        <circle cx="155" cy="88" r="9" fill="#ff7b72" />
+        <path d="M144,109 Q155,96 166,109 Z" fill="#da3633" />
+        <!-- 頭頂名牌 -->
+        <rect x="123" y="54" width="64" height="20" rx="6" fill="rgba(20,25,30,0.9)" stroke="#ff7b72" stroke-width="1"/>
+        <circle id="bulb-claude" cx="132" cy="64" r="3.5" fill="#3fb950" />
+        <text x="140" y="67" fill="#fff" font-size="9" font-weight="bold">Claude</text>
+      </g>
+
+      <!-- 角色 2: GPT (程式) - 右上工位 -->
+      <g class="agent-group" id="svg-gpt" onclick="selectAgent('gpt')">
+        <!-- 辦公桌 -->
+        <polygon points="270,88 225,110 250,123 295,101" fill="var(--desk-top)" />
+        <polygon points="295,101 250,123 250,137 295,115" fill="var(--desk-side)" />
+        <!-- 螢幕 -->
+        <polygon points="268,84 252,92 252,103 268,95" fill="#111" stroke="#3fb950" stroke-width="1"/>
+        <!-- 小人 (綠衣工程師) -->
+        <circle cx="245" cy="88" r="9" fill="#56d364" />
+        <path d="M234,109 Q245,96 256,109 Z" fill="#238636" />
+        <!-- 頭頂名牌 -->
+        <rect x="215" y="54" width="60" height="20" rx="6" fill="rgba(20,25,30,0.9)" stroke="#3fb950" stroke-width="1"/>
+        <circle id="bulb-gpt" cx="224" cy="64" r="3.5" fill="#3fb950" />
+        <text x="232" y="67" fill="#fff" font-size="9" font-weight="bold">GPT</text>
+      </g>
+
+      <!-- 角色 3: Gemini (資料/翻譯) - 前方工位 -->
+      <g class="agent-group" id="svg-gemini" onclick="selectAgent('gemini')">
+        <!-- 辦公桌 -->
+        <polygon points="200,132 245,154 200,176 155,154" fill="var(--desk-top)" />
+        <polygon points="155,154 200,176 200,190 155,168" fill="var(--desk-side)" />
+        <polygon points="245,154 200,176 200,190 245,168" fill="#52361c" />
+        <!-- 螢幕 -->
+        <polygon points="190,133 210,133 210,145 190,145" fill="#111" stroke="#a371f7" stroke-width="1"/>
+        <!-- 小人 (藍衣分析師) -->
+        <circle cx="200" cy="122" r="9" fill="#79c0ff" />
+        <path d="M189,143 Q200,130 211,143 Z" fill="#1f6feb" />
+        <!-- 頭頂名牌 -->
+        <rect x="166" y="88" width="68" height="20" rx="6" fill="rgba(20,25,30,0.9)" stroke="#58a6ff" stroke-width="1"/>
+        <circle id="bulb-gemini" cx="175" cy="98" r="3.5" fill="#3fb950" />
+        <text x="183" y="101" fill="#fff" font-size="9" font-weight="bold">Gemini</text>
+      </g>
+    </svg>
+    <div class="stage-hint">點擊辦公室角色可查看各自最新產出</div>
+  </div>
+
+  <!-- 角色狀態列 -->
+  <div class="inspector-bar">
+    <div class="agent-chip active" id="chip-all" onclick="selectAgent('all')">
+      <div class="chip-top"><span>全部頻道</span><span class="dot idle"></span></div>
+      <div class="chip-role">團隊總覽</div>
+    </div>
+    <div class="agent-chip" id="chip-claude" onclick="selectAgent('claude')">
+      <div class="chip-top"><span>Claude</span><span class="dot idle" id="dot-claude"></span></div>
+      <div class="chip-role" id="status-text-claude">企劃・待命中</div>
+    </div>
+    <div class="agent-chip" id="chip-gpt" onclick="selectAgent('gpt')">
+      <div class="chip-top"><span>GPT</span><span class="dot idle" id="dot-gpt"></span></div>
+      <div class="chip-role" id="status-text-gpt">程式・待命中</div>
+    </div>
+    <div class="agent-chip" id="chip-gemini" onclick="selectAgent('gemini')">
+      <div class="chip-top"><span>Gemini</span><span class="dot idle" id="dot-gemini"></span></div>
+      <div class="chip-role" id="status-text-gemini">資料/翻譯・待命中</div>
+    </div>
+  </div>
+
+  <!-- 對話與任務回報區 -->
+  <div class="chat-container" id="chatBox">
+    <div class="msg agent">
+      <div class="msg-sender sender-system">🏢 辦公室總管</div>
+      團隊已就緒！目前配置：
+• Claude：企劃與架構拆解
+• GPT：程式實作與除錯
+• Gemini：資料整理與日/中翻譯
+
+你可以直接下達指令測試（目前為前端模擬，接上 Cloudflare Worker 後即可真實連動）。
+    </div>
+  </div>
+
+  <!-- 底部輸入框 -->
+  <div class="input-area">
+    <input type="text" id="promptInput" placeholder="跟辦公室說點什麼...（例如：幫我規劃一個報價工具）" />
+    <button id="sendBtn">指派</button>
+  </div>
+
+  <!-- API 設定視窗 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h2>⚙️ 串接 Cloudflare Worker 後端</h2>
+      <div class="field">
+        <label>Worker API 網址（留空則維持模擬模式）</label>
+        <input type="url" id="workerUrlInput" placeholder="https://your-office.your-name.workers.dev" />
+      </div>
+      <div class="field">
+        <label>自訂存取密碼（選填，防止他人呼叫你的額度）</label>
+        <input type="password" id="accessTokenInput" placeholder="與 Worker 設定一致的密碼" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-icon" id="closeModalBtn">取消</button>
+        <button class="btn-icon" style="background:#238636;color:#fff;border:none;" id="saveSettingsBtn">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      filter: 'all',
+      workerUrl: localStorage.getItem('ai_office_worker_url') || '',
+      accessToken: localStorage.getItem('ai_office_token') || '',
+      messages: []
+    };
+
+    const roleMeta = {
+      claude: { name: 'Claude', role: '企劃', cls: 'sender-claude' },
+      gpt:    { name: 'GPT',    role: '程式', cls: 'sender-gpt' },
+      gemini: { name: 'Gemini', role: '資料/翻譯', cls: 'sender-gemini' }
+    };
+
+    // 初始化設定顯示
+    function updateConnBadge() {
+      const badge = document.getElementById('connBadge');
+      if (state.workerUrl) {
+        badge.textContent = 'API 已連線';
+        badge.style.color = '#58a6ff';
+        badge.style.borderColor = 'rgba(88,166,255,0.4)';
+        badge.style.background = 'rgba(88,166,255,0.15)';
+      } else {
+        badge.textContent = '模擬模式';
+        badge.style.color = '#3fb950';
+      }
+    }
+    updateConnBadge();
+
+    // 日夜間切換
+    const themeBtn = document.getElementById('themeBtn');
+    themeBtn.addEventListener('click', () => {
+      document.body.classList.toggle('light-mode');
+      themeBtn.textContent = document.body.classList.contains('light-mode') ? '🌙 夜間' : '☀️ 日間';
+    });
+
+    // 設定彈窗控制
+    const modal = document.getElementById('settingsModal');
+    document.getElementById('settingsBtn').onclick = () => {
+      document.getElementById('workerUrlInput').value = state.workerUrl;
+      document.getElementById('accessTokenInput').value = state.accessToken;
+      modal.classList.add('open');
+    };
+    document.getElementById('closeModalBtn').onclick = () => modal.classList.remove('open');
+    document.getElementById('saveSettingsBtn').onclick = () => {
+      state.workerUrl = document.getElementById('workerUrlInput').value.trim();
+      state.accessToken = document.getElementById('accessTokenInput').value.trim();
+      localStorage.setItem('ai_office_worker_url', state.workerUrl);
+      localStorage.setItem('ai_office_token', state.accessToken);
+      updateConnBadge();
+      modal.classList.remove('open');
+    };
+
+    // 切換角色檢視濾鏡
+    function selectAgent(agentId) {
+      state.filter = agentId;
+      document.querySelectorAll('.agent-chip').forEach(el => el.classList.remove('active'));
+      document.getElementById(`chip-${agentId}`).classList.add('active');
+      renderMessages();
+    }
+
+    // 更新角色燈號與狀態文字
+    function setAgentStatus(agentId, status) {
+      const dot = document.getElementById(`dot-${agentId}`);
+      const bulb = document.getElementById(`bulb-${agentId}`);
+      const text = document.getElementById(`status-text-${agentId}`);
+      const meta = roleMeta[agentId];
+
+      dot.className = `dot ${status}`;
+      if (status === 'working') {
+        bulb.setAttribute('fill', '#d29922');
+        bulb.classList.add('status-working');
+        text.textContent = `${meta.role}・思考中...`;
+      } else {
+        bulb.setAttribute('fill', '#3fb950');
+        bulb.classList.remove('status-working');
+        text.textContent = `${meta.role}・待命中`;
+      }
+    }
+
+    function addMessage(sender, text) {
+      state.messages.push({ sender, text });
+      renderMessages();
+    }
+
+    function renderMessages() {
+      const box = document.getElementById('chatBox');
+      // 保留第一則歡迎訊息
+      const welcome = box.firstElementChild;
+      box.innerHTML = '';
+      box.appendChild(welcome);
+
+      state.messages.forEach(m => {
+        if (state.filter !== 'all' && m.sender !== 'user' && m.sender !== state.filter) return;
+        const div = document.createElement('div');
+        div.className = `msg ${m.sender === 'user' ? 'user' : 'agent'}`;
+        if (m.sender !== 'user') {
+          const meta = roleMeta[m.sender] || { name: '辦公室總管', cls: 'sender-system' };
+          div.innerHTML = `<div class="msg-sender ${meta.cls}">${meta.name} ${meta.role ? `(${meta.role})` : ''}</div>`;
+        }
+        const content = document.createElement('div');
+        content.textContent = m.text;
+        div.appendChild(content);
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function handleSend() {
+      const input = document.getElementById('promptInput');
+      const btn = document.getElementById('sendBtn');
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      input.value = '';
+      btn.disabled = true;
+      addMessage('user', prompt);
+
+      // 若已設定 Cloudflare Worker URL，走真實 API 請求
+      if (state.workerUrl) {
+        ['claude', 'gpt', 'gemini'].forEach(id => setAgentStatus(id, 'working'));
+        try {
+          const res = await fetch(state.workerUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${state.accessToken}`
+            },
+            body: JSON.stringify({ prompt })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Worker 回應錯誤');
+
+          if (data.claude) addMessage('claude', data.claude);
+          if (data.gpt)    addMessage('gpt', data.gpt);
+          if (data.gemini) addMessage('gemini', data.gemini);
+        } catch (err) {
+          addMessage('system', `連線失敗：${err.message}`);
+        } finally {
+          ['claude', 'gpt', 'gemini'].forEach(id => setAgentStatus(id, 'idle'));
+          btn.disabled = false;
+        }
+        return;
+      }
+
+      // 模擬模式協作流程
+      setAgentStatus('claude', 'working');
+      await sleep(900);
+      addMessage('claude', `【企劃拆解】收到指令：「${prompt}」\n1. 需求目標已拆分為規格與資料欄位。\n2. 交由 GPT 撰寫核心邏輯，Gemini 同步準備雙語/資料對照。`);
+      setAgentStatus('claude', 'idle');
+
+      setAgentStatus('gpt', 'working');
+      await sleep(1000);
+      addMessage('gpt', `【程式架構】已根據企劃書規劃出模組結構與資料流，待接上真實 Worker API 後即可直接輸出可執行程式碼。`);
+      setAgentStatus('gpt', 'idle');
+
+      setAgentStatus('gemini', 'working');
+      await sleep(900);
+      addMessage('gemini', `【資料與翻譯】已完成相關欄位整理與中日文術語對照準備。`);
+      setAgentStatus('gemini', 'idle');
+
+      btn.disabled = false;
+    }
+
+    document.getElementById('sendBtn').onclick = handleSend;
+    document.getElementById('promptInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) handleSend();
+    });
+  </script>
+</body>
+</html>
